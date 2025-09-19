@@ -89,9 +89,12 @@ export default function RagChat() {
         console.log('Fetched documents from Supabase:', supabaseDocs);
         
         if (supabaseDocs.length > 0) {
+          // Debug: Log the structure of Supabase documents
+          console.log('Supabase document structure:', supabaseDocs[0]);
+          
           // Convert Supabase documents to our format
-          const convertedDocs: Document[] = supabaseDocs.map(doc => ({
-            id: doc.id_source, // Use id_source from Supabase as the document ID
+          const convertedDocs: Document[] = supabaseDocs.map((doc, index) => ({
+            id: doc.id || doc.id_source || `doc-${index}`, // Use id, id_source, or generate one
             name: doc.title,
             size: doc.size || 'Unknown',
             type: (doc.type as 'pdf' | 'doc' | 'txt') || 'pdf',
@@ -267,10 +270,15 @@ export default function RagChat() {
   };
 
   const handleSelectDocument = (id: string) => {
+    console.log('Selecting document with ID:', id);
     setActiveDocument(id);
     const doc = documents.find(d => d.id === id);
     if (doc) {
+      console.log('Found document:', doc.name);
       toast.success(`Loaded ${doc.name}`);
+    } else {
+      console.warn('Document not found with ID:', id);
+      toast.error('Document not found');
     }
   };
 
@@ -350,6 +358,13 @@ export default function RagChat() {
   };
 
   const selectedDocument = documents.find(d => d.id === activeDocument);
+  
+  // Debug logging for document selection
+  console.log('=== Document Selection Debug ===');
+  console.log('activeDocument ID:', activeDocument);
+  console.log('Available documents:', documents.map(d => ({ id: d.id, name: d.name })));
+  console.log('selectedDocument:', selectedDocument ? { id: selectedDocument.id, name: selectedDocument.name, url: selectedDocument.url } : null);
+  console.log('================================');
 
   return (
     <div className="h-screen flex bg-background text-foreground">

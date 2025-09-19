@@ -237,7 +237,14 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
         );
 
         console.log('Auto-selecting document for preview:', bestDocForPreview.name);
-        setActiveDocument(bestDocForPreview.id);
+        console.log('Document ID for preview:', bestDocForPreview.id);
+        
+        // Only set active document if it has a valid ID
+        if (bestDocForPreview.id) {
+          setActiveDocument(bestDocForPreview.id);
+        } else {
+          console.warn('Cannot set active document - no valid ID found');
+        }
 
         // Step 4: Update the active sources list with all new unique docs
         setActiveDataSources(prevDocs => [...prevDocs, ...uniqueNewDocs]);

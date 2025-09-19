@@ -231,9 +231,7 @@ export function ChatSidebar({
                     <p className="text-xs text-muted-foreground/70">Documents will appear here when referenced in chat</p>
                   </div>
                 ) : (
-                  activeDataSources.map((doc) => {
-                    
-                    return (
+                  activeDataSources.map((doc) => (
                       <div
                         key={doc.id}
                         className={cn(
@@ -261,8 +259,7 @@ export function ChatSidebar({
                           <X className="h-3 w-3" />
                         </Button>
                       </div>
-                    );
-                  })
+                    ))
                 )}
               </div>
             </ScrollArea>

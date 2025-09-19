@@ -28,6 +28,34 @@ export function DocumentViewer({ document, isCollapsed, onToggle }: DocumentView
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [iframeKey, setIframeKey] = useState(0);
 
+  // Build a Google preview URL from a Drive/Docs URL or raw FILE_ID
+  const buildGooglePreviewUrl = (input?: string): string | undefined => {
+    if (!input) return undefined;
+
+    const raw = input.trim();
+
+    // If it's already a preview URL, return as is
+    if (/(\/preview)(#|\?|$)/.test(raw)) return raw;
+
+    // Try to extract FILE_ID from common patterns
+    const idMatch =
+      raw.match(/\/d\/([^/]+)/)?.[1] || // .../d/FILE_ID/
+      raw.match(/[?&]id=([^&]+)/)?.[1] ||
+      (/^[A-Za-z0-9_-]{20,}$/.test(raw) ? raw : null); // raw ID
+
+    if (!idMatch) return undefined;
+
+    // Decide base by host path
+    if (raw.includes('docs.google.com/document') || /\.(doc|gdoc)$/i.test(raw)) {
+      return `https://docs.google.com/document/d/${idMatch}/preview`;
+    }
+
+    // Default to Drive file preview (works for PDFs and other files converted by Drive)
+    return `https://drive.google.com/file/d/${idMatch}/preview`;
+  };
+
+  const previewUrl = buildGooglePreviewUrl(document?.url || document?.source_url);
+
   const getFileIcon = (type: string) => {
     switch (type) {
       case 'pdf':
@@ -158,12 +186,12 @@ export function DocumentViewer({ document, isCollapsed, onToggle }: DocumentView
                   Content Preview
                 </h3>
                 
-                {/* PDF Viewer for PDF files */}
-                {document.type === 'pdf' && document.url ? (
+                {/* Document viewer with CSP-safe fallback */}
+                {(previewUrl || (document.type === 'pdf' && document.url)) ? (
                   <div className="bg-muted/50 rounded-lg p-4">
                     <div className="flex justify-between items-center mb-2">
                       <p className="text-xs text-muted-foreground">
-                        PDF Document Viewer
+                        Document Viewer
                       </p>
                       <div className="flex gap-1">
                         <Button
@@ -180,7 +208,7 @@ export function DocumentViewer({ document, isCollapsed, onToggle }: DocumentView
                           size="sm"
                           variant="outline"
                           className="h-6 text-xs"
-                          onClick={() => window.open(document.url, '_blank')}
+                          onClick={() => window.open(previewUrl || document.url, '_blank')}
                           title="Open in new tab"
                         >
                           <ExternalLink className="h-3 w-3 mr-1" />
@@ -188,10 +216,12 @@ export function DocumentViewer({ document, isCollapsed, onToggle }: DocumentView
                         </Button>
                       </div>
                     </div>
+                    
+                    {/* Document preview with fallback */}
                     <div className="w-full border border-border rounded-lg overflow-hidden bg-muted/20" style={{ height: 'fit-content', maxHeight: '400px' }}>
                       <iframe
                         key={iframeKey}
-                        src={`${document.url.replace('/edit?usp=drivesdk', '/preview')}#toolbar=0&navpanes=0&scrollbar=1&zoom=60&view=FitH`}
+                        src={`${(previewUrl || document.url) + (/(#|\?)/.test(previewUrl || document.url) ? '' : '')}#toolbar=0&navpanes=0&scrollbar=1&zoom=60&view=FitH`}
                         className="w-full border-0 rounded-lg"
                         title={`PDF viewer for ${document.name}`}
                         style={{ 
@@ -200,7 +230,32 @@ export function DocumentViewer({ document, isCollapsed, onToggle }: DocumentView
                           transform: 'scale(0.9)',
                           transformOrigin: 'top left'
                         }}
+                        onError={(e) => {
+                          console.log('Iframe failed to load, showing fallback');
+                          // Hide iframe and show fallback
+                          e.currentTarget.style.display = 'none';
+                          const fallback = e.currentTarget.nextElementSibling as HTMLElement;
+                          if (fallback) fallback.style.display = 'flex';
+                        }}
                       />
+                      {/* Fallback UI - hidden by default */}
+                      <div className="h-[350px] flex-col items-center justify-center bg-background/50" style={{ display: 'none' }}>
+                        <div className="text-center p-6">
+                          <FileText className="h-12 w-12 text-muted-foreground mx-auto mb-3" />
+                          <h3 className="text-sm font-medium text-foreground mb-2">{document.name}</h3>
+                          <p className="text-xs text-muted-foreground mb-4">
+                            Click "New Tab" to view this document
+                          </p>
+                          <Button
+                            size="sm"
+                            onClick={() => window.open(previewUrl || document.url, '_blank')}
+                            className="gap-2"
+                          >
+                            <ExternalLink className="h-4 w-4" />
+                            Open Document
+                          </Button>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 ) : (
@@ -222,7 +277,7 @@ export function DocumentViewer({ document, isCollapsed, onToggle }: DocumentView
                               </a>
                             );
                           }
-                          return part;
+                          return <span key={index}>{part}</span>;
                         })
                       ) : (
                         "Content not available for preview"
@@ -347,16 +402,43 @@ export function DocumentViewer({ document, isCollapsed, onToggle }: DocumentView
           {/* Fullscreen Content */}
           <div className="flex-1 p-4">
             {document.type === 'pdf' && document.url ? (
-              <iframe
-                key={`fullscreen-${iframeKey}`}
-                src={`${document.url}#toolbar=1&navpanes=1&scrollbar=1&zoom=75&view=FitH`}
-                className="w-full h-full border-0 rounded"
-                title={`Fullscreen PDF viewer for ${document.name}`}
-                style={{ 
-                  minHeight: 'calc(100vh - 120px)',
-                  width: '100%'
-                }}
-              />
+              <>
+                <iframe
+                  key={`fullscreen-${iframeKey}`}
+                  src={`${previewUrl || document.url}#toolbar=1&navpanes=1&scrollbar=1&zoom=75&view=FitH`}
+                  className="w-full h-full border-0 rounded"
+                  title={`Fullscreen PDF viewer for ${document.name}`}
+                  style={{ 
+                    minHeight: 'calc(100vh - 120px)',
+                    width: '100%'
+                  }}
+                  onError={(e) => {
+                    console.log('Fullscreen iframe failed to load, showing fallback');
+                    // Hide iframe and show fallback
+                    e.currentTarget.style.display = 'none';
+                    const fallback = e.currentTarget.nextElementSibling as HTMLElement;
+                    if (fallback) fallback.style.display = 'flex';
+                  }}
+                />
+                {/* Fallback UI - hidden by default */}
+                <div className="w-full h-full flex-col items-center justify-center bg-background/50 rounded" style={{ display: 'none' }}>
+                  <div className="text-center p-8">
+                    <FileText className="h-16 w-16 text-muted-foreground mx-auto mb-4" />
+                    <h3 className="text-lg font-medium text-foreground mb-2">{document.name}</h3>
+                    <p className="text-sm text-muted-foreground mb-6">
+                      Click "Open in New Tab" to view this document
+                    </p>
+                    <Button
+                      size="lg"
+                      onClick={() => window.open(previewUrl || document.url, '_blank')}
+                      className="gap-2"
+                    >
+                      <ExternalLink className="h-5 w-5" />
+                      Open Document in New Tab
+                    </Button>
+                  </div>
+                </div>
+              </>
             ) : (
               <div className="bg-background rounded-lg p-6 h-full overflow-auto">
                 <div className="prose prose-sm max-w-none">
@@ -376,7 +458,7 @@ export function DocumentViewer({ document, isCollapsed, onToggle }: DocumentView
                             </a>
                           );
                         }
-                        return part;
+                        return <span key={index}>{part}</span>;
                       })
                     ) : (
                       "Content not available for preview"
